@@ -1,7 +1,10 @@
 package scraperapi
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -147,4 +150,63 @@ func (r *Response) TargetCookies() []*http.Cookie {
 		}
 	}
 	return cookies
+}
+
+// ContentEncoding says how CreditsResponse.Content holds the page.
+type ContentEncoding string
+
+const (
+	// ContentEncodingUTF8 means Content is the page as text.
+	ContentEncodingUTF8 ContentEncoding = "utf8"
+	// ContentEncodingBase64 means the page is binary (a screenshot, a PDF) and Content holds it base64-encoded.
+	ContentEncodingBase64 ContentEncoding = "base64"
+)
+
+// ErrNotCreditsResponse is returned by Response.CreditsResponse when the response is not the body that
+// include=credits returns: the request did not set IncludeTypeCredits, or the response is an error.
+var ErrNotCreditsResponse = errors.New("response is not an include=credits response")
+
+// CreditsResponse is the body Fetch returns for a successful request with IncludeTypeCredits in
+// RequestParameters.Include.
+type CreditsResponse struct {
+	// Content is the body the same request returns without include, as a string. It stays a string when
+	// that body is JSON (Extract, CSSExtractor, Outputs, JSONResponse): unmarshal it yourself. When
+	// Encoding is ContentEncodingBase64, it holds the binary body base64-encoded: use Bytes.
+	Content string `json:"content"`
+	// Encoding says how Content holds the page.
+	Encoding ContentEncoding `json:"encoding"`
+	// Credits is the number of credits billed for the call, the same value as the X-Request-Credits header.
+	Credits int64 `json:"credits"`
+}
+
+// Bytes returns the page's bytes, decoding Content when Encoding is ContentEncodingBase64.
+func (c *CreditsResponse) Bytes() ([]byte, error) {
+	switch c.Encoding {
+	case ContentEncodingBase64:
+		return base64.StdEncoding.DecodeString(c.Content)
+	case ContentEncodingUTF8:
+		return []byte(c.Content), nil
+	default:
+		return nil, fmt.Errorf("unknown content encoding %q", c.Encoding)
+	}
+}
+
+// CreditsResponse decodes the body of a successful request sent with IncludeTypeCredits in
+// RequestParameters.Include. It returns ErrNotCreditsResponse when the response is an error or is not in
+// that shape.
+func (r *Response) CreditsResponse() (*CreditsResponse, error) {
+	if !r.IsSuccess() {
+		return nil, ErrNotCreditsResponse
+	}
+
+	var payload struct {
+		Content  *string         `json:"content"`
+		Encoding ContentEncoding `json:"encoding"`
+		Credits  *int64          `json:"credits"`
+	}
+	if err := json.Unmarshal(r.Body(), &payload); err != nil || payload.Content == nil || payload.Credits == nil || payload.Encoding == "" {
+		return nil, ErrNotCreditsResponse
+	}
+
+	return &CreditsResponse{Content: *payload.Content, Encoding: payload.Encoding, Credits: *payload.Credits}, nil
 }

@@ -32,6 +32,7 @@ elements dynamically — all with the right features enabled.
     - [Preparing a domain](#preparing-a-domain)
   - [Batch](#batch)
   - [Handling Responses](#handling-responses)
+    - [Credits in the response body](#credits-in-the-response-body)
 - [Configuration Options](#configuration-options)
 - [Error Handling](#error-handling)
 - [Examples](#examples)
@@ -244,6 +245,36 @@ In order to access additional details about the scraping process, you can use th
 
 - `TargetHeaders() http.Header`: Returns headers from the target page.
 - `TargetCookies() []*http.Cookie`: Returns cookies set by the target page.
+
+#### Credits in the response body
+
+Every response reports the credits billed for the call in the `X-Request-Credits` header. To get the same number in the body,
+for example when a tool between you and Zenrows can only read the body, set `Include` to `IncludeTypeCredits`. A successful
+response then comes back as one JSON object, which `CreditsResponse()` decodes:
+
+```go
+res, err := client.Get(ctx, "https://httpbin.io/html", &scraperapi.RequestParameters{
+    Include: []scraperapi.IncludeType{scraperapi.IncludeTypeCredits},
+})
+if err != nil {
+    log.Fatal(err)
+}
+
+wrapped, err := res.CreditsResponse()
+if err != nil {
+    log.Fatal(err) // scraperapi.ErrNotCreditsResponse for an error response
+}
+fmt.Println("credits:", wrapped.Credits)
+
+page, err := wrapped.Bytes() // decodes base64 for binary bodies such as screenshots
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(string(page))
+```
+
+`Content` is always the body the same request returns without `Include`, as a string, also when that body is JSON: unmarshal
+it yourself. Errors are not wrapped. See [Credits in the response body](https://docs.zenrows.com/fetch/features/include-credits).
 
 ### Example
 

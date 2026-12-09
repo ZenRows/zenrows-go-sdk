@@ -1,7 +1,10 @@
 package scraperapi_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -203,5 +206,70 @@ func TestResponseTargetCookiesSkipsUnparseableLines(t *testing.T) {
 		if c.Name != "session" {
 			t.Fatalf("expected only the valid cookie to survive parsing, got %v", cookies)
 		}
+	}
+}
+
+func TestCreditsResponseDecodesATextBody(t *testing.T) {
+	res := doGet(t, func(w http.ResponseWriter, r *http.Request) {
+		if got := r.URL.Query().Get("include"); got != "" {
+			t.Errorf("doGet sends no parameters, got include=%q", got)
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("X-Request-Credits", "5")
+		_, _ = w.Write([]byte(`{"content":"<html>{\"a\":1}</html>","encoding":"utf8","credits":5}`))
+	})
+
+	got, err := res.CreditsResponse()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got.Credits != 5 || got.Encoding != scraperapi.ContentEncodingUTF8 || got.Content != `<html>{"a":1}</html>` {
+		t.Fatalf("unexpected credits response: %+v", got)
+	}
+	body, err := got.Bytes()
+	if err != nil || string(body) != got.Content {
+		t.Fatalf("Bytes: got %q, %v", body, err)
+	}
+}
+
+func TestCreditsResponseDecodesABase64Body(t *testing.T) {
+	png := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0xff}
+	res := doGet(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"content":"` + base64.StdEncoding.EncodeToString(png) + `","encoding":"base64","credits":0}`))
+	})
+
+	got, err := res.CreditsResponse()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	body, err := got.Bytes()
+	if err != nil || !bytes.Equal(body, png) {
+		t.Fatalf("Bytes: got %v, %v", body, err)
+	}
+	if got.Credits != 0 {
+		t.Fatalf("Credits: got %d", got.Credits)
+	}
+}
+
+func TestCreditsResponseRejectsOtherBodies(t *testing.T) {
+	cases := map[string]struct {
+		status int
+		body   string
+	}{
+		"plain page":         {http.StatusOK, "<html></html>"},
+		"extract json":       {http.StatusOK, `{"title":"x"}`},
+		"missing credits":    {http.StatusOK, `{"content":"x","encoding":"utf8"}`},
+		"error problem+json": {http.StatusNotFound, `{"code":"RESP002","status":404}`},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			res := doGet(t, func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			})
+			if _, err := res.CreditsResponse(); !errors.Is(err, scraperapi.ErrNotCreditsResponse) {
+				t.Fatalf("expected ErrNotCreditsResponse, got %v", err)
+			}
+		})
 	}
 }

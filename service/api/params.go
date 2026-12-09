@@ -108,6 +108,21 @@ var AllExtractModes = map[ExtractMode]struct{}{
 	ExtractModeStandard: {},
 }
 
+// IncludeType is a key Fetch can return next to the page, in one JSON object, when it is listed in
+// RequestParameters.Include.
+type IncludeType string
+
+const (
+	// IncludeTypeCredits returns the page as {"content", "encoding", "credits"}, where credits is the
+	// number of credits billed for the call (the same value as the X-Request-Credits header). Read it
+	// with Response.CreditsResponse.
+	IncludeTypeCredits IncludeType = "credits"
+)
+
+var AllIncludeTypes = map[IncludeType]struct{}{
+	IncludeTypeCredits: {},
+}
+
 type ResourceType string
 
 const (
@@ -182,6 +197,14 @@ type RequestParameters struct {
 	JSONResponse bool         `json:"json_response,omitempty" structs:"json_response,omitempty" schema:"json_response"`
 	ResponseType ResponseType `json:"response_type,omitempty" structs:"response_type,omitempty" schema:"response_type"`
 	Outputs      []OutputType `json:"outputs,omitempty" structs:"outputs,omitempty" schema:"outputs"`
+
+	// Include lists extra keys to return next to the page, in one JSON object. With IncludeTypeCredits, a
+	// successful (2xx) response comes back as {"content", "encoding", "credits"}: read it with
+	// Response.CreditsResponse. Errors keep their usual body. The response size limit of your plan applies to
+	// the page before it is wrapped.
+	//
+	// See https://docs.zenrows.com/fetch/features/include-credits for more information.
+	Include []IncludeType `json:"include,omitempty" structs:"include,omitempty" schema:"include"`
 
 	////////////////////////////////////////////////
 	// Headless settings
@@ -317,16 +340,8 @@ func (p *RequestParameters) Validate() error { //nolint:gocyclo
 		}
 	}
 
-	for _, output := range p.Outputs {
-		if _, ok := AllOutputTypes[output]; !ok {
-			return InvalidParameterError{Msg: "invalid output type"}
-		}
-	}
-
-	for _, resource := range p.BlockResources {
-		if _, ok := AllResourceTypes[resource]; !ok {
-			return InvalidParameterError{Msg: "invalid resource type"}
-		}
+	if err := p.validateLists(); err != nil {
+		return err
 	}
 
 	if !p.JSRender {
@@ -368,6 +383,29 @@ func (p *RequestParameters) Validate() error { //nolint:gocyclo
 
 	if p.ProxyCountry != "" && !p.UsePremiumProxies {
 		return InvalidParameterError{Msg: "proxy country is only available when using premium proxies"}
+	}
+
+	return nil
+}
+
+// validateLists checks that every value of the list parameters is one the API knows.
+func (p *RequestParameters) validateLists() error {
+	for _, output := range p.Outputs {
+		if _, ok := AllOutputTypes[output]; !ok {
+			return InvalidParameterError{Msg: "invalid output type"}
+		}
+	}
+
+	for _, include := range p.Include {
+		if _, ok := AllIncludeTypes[include]; !ok {
+			return InvalidParameterError{Msg: "invalid include type"}
+		}
+	}
+
+	for _, resource := range p.BlockResources {
+		if _, ok := AllResourceTypes[resource]; !ok {
+			return InvalidParameterError{Msg: "invalid resource type"}
+		}
 	}
 
 	return nil
@@ -428,5 +466,13 @@ func init() {
 			outputTypes = append(outputTypes, OutputType(outputType))
 		}
 		return reflect.ValueOf(outputTypes)
+	})
+	decoder.RegisterConverter([]IncludeType{}, func(input string) reflect.Value {
+		parts := strings.Split(input, ",")
+		includeTypes := make([]IncludeType, 0, len(parts))
+		for _, includeType := range parts {
+			includeTypes = append(includeTypes, IncludeType(includeType))
+		}
+		return reflect.ValueOf(includeTypes)
 	})
 }
