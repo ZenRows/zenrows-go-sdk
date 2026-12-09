@@ -340,22 +340,8 @@ func (p *RequestParameters) Validate() error { //nolint:gocyclo
 		}
 	}
 
-	for _, output := range p.Outputs {
-		if _, ok := AllOutputTypes[output]; !ok {
-			return InvalidParameterError{Msg: "invalid output type"}
-		}
-	}
-
-	for _, include := range p.Include {
-		if _, ok := AllIncludeTypes[include]; !ok {
-			return InvalidParameterError{Msg: "invalid include type"}
-		}
-	}
-
-	for _, resource := range p.BlockResources {
-		if _, ok := AllResourceTypes[resource]; !ok {
-			return InvalidParameterError{Msg: "invalid resource type"}
-		}
+	if err := p.validateLists(); err != nil {
+		return err
 	}
 
 	if !p.JSRender {
@@ -397,6 +383,29 @@ func (p *RequestParameters) Validate() error { //nolint:gocyclo
 
 	if p.ProxyCountry != "" && !p.UsePremiumProxies {
 		return InvalidParameterError{Msg: "proxy country is only available when using premium proxies"}
+	}
+
+	return nil
+}
+
+// validateLists checks that every value of the list parameters is one the API knows.
+func (p *RequestParameters) validateLists() error {
+	for _, output := range p.Outputs {
+		if _, ok := AllOutputTypes[output]; !ok {
+			return InvalidParameterError{Msg: "invalid output type"}
+		}
+	}
+
+	for _, include := range p.Include {
+		if _, ok := AllIncludeTypes[include]; !ok {
+			return InvalidParameterError{Msg: "invalid include type"}
+		}
+	}
+
+	for _, resource := range p.BlockResources {
+		if _, ok := AllResourceTypes[resource]; !ok {
+			return InvalidParameterError{Msg: "invalid resource type"}
+		}
 	}
 
 	return nil
