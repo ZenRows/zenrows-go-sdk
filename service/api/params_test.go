@@ -207,3 +207,32 @@ func TestParseQueryRequestParametersRejectsUndecodableValues(t *testing.T) {
 		t.Fatal("expected a decode error for a non-numeric wait value")
 	}
 }
+
+func TestValidateRejectsUnknownIncludeType(t *testing.T) {
+	p := &scraperapi.RequestParameters{Include: []scraperapi.IncludeType{"bogus"}}
+	if err := p.Validate(); err == nil {
+		t.Fatal("expected an error for an unknown include type")
+	}
+}
+
+func TestIncludeCreditsIsSentAsAQueryParameter(t *testing.T) {
+	p := &scraperapi.RequestParameters{Include: []scraperapi.IncludeType{scraperapi.IncludeTypeCredits}}
+	if err := p.Validate(); err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+	if got := p.ToURLValues().Get("include"); got != "credits" {
+		t.Fatalf("include: got %q", got)
+	}
+
+	if got := (&scraperapi.RequestParameters{}).ToURLValues().Get("include"); got != "" {
+		t.Fatalf("expected include to be unset by default, got %q", got)
+	}
+
+	params, err := scraperapi.ParseQueryRequestParameters(url.Values{"include": {"credits"}})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(params.Include) != 1 || params.Include[0] != scraperapi.IncludeTypeCredits {
+		t.Fatalf("unexpected include: %v", params.Include)
+	}
+}
