@@ -2,6 +2,13 @@
 
 Releases before service/api v1.2.1 are listed on [GitHub Releases](https://github.com/ZenRows/zenrows-go-sdk/releases).
 
+## [1.5.0](https://github.com/ZenRows/zenrows-go-sdk/compare/service/api/v1.4.1...service/api/v1.5.0) (2026-12-16)
+
+
+### Features
+
+* **api:** support include=credits and read the credits from the body ([bcdc76b](https://github.com/ZenRows/zenrows-go-sdk/commit/bcdc76b7be8eb5d424497aade1bb406f759618b1))
+
 ## [1.4.1](https://github.com/ZenRows/zenrows-go-sdk/compare/service/api/v1.4.0...service/api/v1.4.1) (2026-11-14)
 
 
