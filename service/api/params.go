@@ -216,8 +216,8 @@ type RequestParameters struct {
 	// See https://docs.zenrows.com/scraper-api/features/js-rendering for more information.
 	JSRender bool `json:"js_render,omitempty" structs:"js_render,omitempty" schema:"js_render"`
 
-	// JSInstructions is a serialized JSON object that contains custom JavaScript instructions that will be executed in the page before
-	// returning the response (only available when using JSRender).
+	// JSInstructions is a serialized JSON array of browser actions, such as clicks, form fills, scrolls and waits, that are run in the
+	// page before returning the response (only available when using JSRender).
 	//
 	// See https://docs.zenrows.com/scraper-api/features/js-rendering#using-the-javascript-instructions for more information.
 	JSInstructions string `json:"js_instructions,omitempty" structs:"js_instructions,omitempty" schema:"js_instructions"`
