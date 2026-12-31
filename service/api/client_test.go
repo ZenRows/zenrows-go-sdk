@@ -248,6 +248,70 @@ func TestWithMaxConcurrentRequestsLimitsInFlightRequests(t *testing.T) {
 	}
 }
 
+func TestWithMaxConcurrentRequestsRespectsContextCancellation(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == 1 {
+			close(started)
+			<-release
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	client := scraperapi.NewClient(
+		scraperapi.WithBaseURL(server.URL),
+		scraperapi.WithAPIKey("k"),
+		scraperapi.WithMaxConcurrentRequests(1),
+	)
+
+	firstDone := make(chan error, 1)
+	go func() {
+		_, err := client.Get(context.Background(), "https://example.com", nil)
+		firstDone <- err
+	}()
+	<-started
+
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+
+	secondDone := make(chan error, 1)
+	go func() {
+		_, err := client.Get(ctx, "https://example.com", nil)
+		secondDone <- err
+	}()
+
+	select {
+	case err := <-secondDone:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			close(release)
+			<-firstDone
+			t.Fatalf("expected context.DeadlineExceeded, got %v", err)
+		}
+	case <-time.After(500 * time.Millisecond):
+		close(release)
+		<-firstDone
+		<-secondDone
+		t.Fatal("Scrape blocked on concurrency semaphore after context cancellation")
+	}
+
+	close(release)
+	if err := <-firstDone; err != nil {
+		t.Fatalf("expected first request to succeed, got %v", err)
+	}
+
+	// Ensure the semaphore slot was not leaked and subsequent requests still succeed.
+	res, err := client.Get(context.Background(), "https://example.com", nil)
+	if err != nil {
+		t.Fatalf("expected subsequent request to succeed, got %v", err)
+	}
+	if !res.IsSuccess() {
+		t.Fatalf("expected 200 OK, got %d", res.StatusCode())
+	}
+}
+
 func TestTransportErrorsHideAPIKey(t *testing.T) {
 	const apiKey = "secret+key/=" // needs escaping in a query string
 

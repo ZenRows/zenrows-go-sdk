@@ -97,8 +97,12 @@ func (c *Client) Scrape(ctx context.Context, method, targetURL string, params *R
 	// if the concurrency semaphore is initialized, acquire a token before sending the request
 	// and release it after the request is done
 	if c.concurrencySemaphore != nil {
-		c.concurrencySemaphore <- struct{}{}
-		defer func() { <-c.concurrencySemaphore }()
+		select {
+		case c.concurrencySemaphore <- struct{}{}:
+			defer func() { <-c.concurrencySemaphore }()
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
 
 	// execute the request, and return the response or an error if one occurred
