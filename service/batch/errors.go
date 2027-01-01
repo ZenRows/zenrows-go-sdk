@@ -58,6 +58,9 @@ func parseProblem(body []byte) *Problem {
 // APIError wraps a non-2xx response from the Batch API. The API returns RFC 7807 Problem
 // JSON bodies; Detail carries the parsed body when it could be decoded as such (nil when the
 // server returned something else, e.g. an edge-proxy HTML error page).
+//
+// The export download helpers also return it when the export has nothing to download (it failed,
+// say). No HTTP request failed then, so StatusCode is 0, and Detail.Detail carries the reason.
 type APIError struct {
 	StatusCode int
 	Detail     *ProblemDetail
@@ -82,4 +85,10 @@ func (e APIError) Error() string {
 
 func newAPIError(statusCode int, body []byte) APIError {
 	return APIError{StatusCode: statusCode, Detail: parseProblem(body), Body: body}
+}
+
+// newExportError reports an export that has nothing to download. reason is plain text (often
+// Export.Error), not a Problem JSON body, so it goes into Detail directly.
+func newExportError(reason string) APIError {
+	return APIError{Detail: &ProblemDetail{Code: CodeInternal, Detail: reason}, Body: []byte(reason)}
 }

@@ -140,10 +140,10 @@ func (c *Client) DownloadAllResults(ctx context.Context, jobID, runID, targetPat
 		if msg == "" {
 			msg = "export failed"
 		}
-		return "", newAPIError(0, []byte(msg))
+		return "", newExportError(msg)
 	}
 	if final.DownloadURL == "" {
-		return "", newAPIError(0, []byte("export completed but server returned no download_url"))
+		return "", newExportError("export completed but server returned no download_url")
 	}
 
 	if err := os.MkdirAll(filepath.Dir(targetPath), dirPerm); err != nil {

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/zenrows/zenrows-go-sdk/service/batch"
@@ -356,6 +357,64 @@ func TestExportLifecycle(t *testing.T) {
 	}
 	if handle.Status() != batch.ExportStatusCompleted {
 		t.Fatalf("expected the export to complete, got %+v", handle.Data)
+	}
+}
+
+func TestExportDownloadErrorsCarryTheReason(t *testing.T) {
+	const tooLarge = "results are larger than 5 gb"
+	tests := map[string]struct {
+		export                   batch.Export
+		allResults, downloadPath string // the reason each helper reports
+	}{
+		"failed with a server error": {
+			export:       batch.Export{Status: batch.ExportStatusFailed, Error: tooLarge},
+			allResults:   tooLarge,
+			downloadPath: tooLarge,
+		},
+		"failed without a server error": {
+			export:       batch.Export{Status: batch.ExportStatusFailed},
+			allResults:   "export failed",
+			downloadPath: "export not completed",
+		},
+		"completed without a download URL": {
+			export:       batch.Export{Status: batch.ExportStatusCompleted},
+			allResults:   "export completed but server returned no download_url",
+			downloadPath: "export completed but server returned no download_url",
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			client, closeServer := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.Method == http.MethodPost {
+					_ = json.NewEncoder(w).Encode(batch.StartExportResponse{ExportID: "exp_1", Status: batch.ExportStatusPending})
+					return
+				}
+				_ = json.NewEncoder(w).Encode(tt.export)
+			})
+			defer closeServer()
+			target := filepath.Join(t.TempDir(), "results.zip")
+
+			_, err := client.DownloadAllResults(context.Background(), "job_123", "run_1", target, batch.DownloadAllResultsOptions{})
+			assertExportError(t, "DownloadAllResults", err, tt.allResults)
+
+			_, err = client.Run("job_123", "run_1").Export("exp_1").DownloadToPath(context.Background(), target)
+			assertExportError(t, "DownloadToPath", err, tt.downloadPath)
+		})
+	}
+}
+
+func assertExportError(t *testing.T, name string, err error, reason string) {
+	t.Helper()
+	var apiErr batch.APIError
+	if !errors.As(err, &apiErr) {
+		t.Fatalf("%s: expected batch.APIError, got %T: %v", name, err, err)
+	}
+	if !strings.HasSuffix(err.Error(), ": "+reason) {
+		t.Errorf("%s: error %q does not carry the reason %q", name, err, reason)
+	}
+	if apiErr.StatusCode != 0 || apiErr.Code() != batch.CodeInternal || string(apiErr.Body) != reason {
+		t.Errorf("%s: unexpected status/code/body: %d %q %q", name, apiErr.StatusCode, apiErr.Code(), apiErr.Body)
 	}
 }
 
