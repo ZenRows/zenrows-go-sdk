@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -314,6 +316,59 @@ func TestDownloadToDirUsesExternalIDFilenameWhenRequested(t *testing.T) {
 	// Unsafe filename characters (space, #, /) must be coerced to underscores.
 	if _, err := os.Stat(filepath.Join(dir, "order__1_weird.html")); err != nil {
 		t.Fatalf("expected a coerced external-id filename, got dir contents error: %v", err)
+	}
+}
+
+func TestDownloadToDirKeepsEveryResultWhenExternalIDsCollide(t *testing.T) {
+	// Every response has a different body, so an overwritten file shows up as a missing body.
+	var served atomic.Int64
+	resultServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, served.Add(1))
+	}))
+	defer resultServer.Close()
+
+	// suffixed is the name the second "p" gets.
+	const suffixed = "p_01"
+	for _, externalIDs := range [][]string{
+		{"p", "p", "p"},
+		{"p", "p", suffixed},
+		{suffixed, "p", "p"},
+		{"p", suffixed, "p", suffixed, "p"},
+	} {
+		rows := make([]batch.TaskResult, 0, len(externalIDs))
+		for i, id := range externalIDs {
+			rows = append(rows, batch.TaskResult{
+				TaskID: fmt.Sprintf("task_%d", i), ExternalID: id, Status: batch.TaskStatusSuccessful, Type: batch.ResultTypeHTML, ResultURL: resultServer.URL,
+			})
+		}
+		client, closeServer := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(batch.GetResultsResponse{Results: rows})
+		})
+		defer closeServer()
+
+		for _, concurrency := range []int{1, 4} {
+			dir := t.TempDir()
+			n, err := client.DownloadToDir(context.Background(), "job_123", dir, batch.DownloadToDirOptions{UseExternalID: true, Concurrency: concurrency})
+			if err != nil || n != len(rows) {
+				t.Fatalf("%v, concurrency %d: DownloadToDir = %d, %v", externalIDs, concurrency, n, err)
+			}
+			files, err := filepath.Glob(filepath.Join(dir, "*.html"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			bodies := map[string]bool{}
+			for _, file := range files {
+				body, err := os.ReadFile(file)
+				if err != nil {
+					t.Fatal(err)
+				}
+				bodies[string(body)] = true
+			}
+			if len(bodies) != len(rows) {
+				t.Errorf("%v, concurrency %d: reported %d files but kept %d results", externalIDs, concurrency, n, len(bodies))
+			}
+		}
 	}
 }
 
