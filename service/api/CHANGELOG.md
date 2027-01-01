@@ -2,6 +2,13 @@
 
 Releases before service/api v1.2.1 are listed on [GitHub Releases](https://github.com/ZenRows/zenrows-go-sdk/releases).
 
+## [1.5.1](https://github.com/ZenRows/zenrows-go-sdk/compare/service/api/v1.5.0...service/api/v1.5.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **api:** respect context cancellation when waiting on concurrency semaphore ([#61](https://github.com/ZenRows/zenrows-go-sdk/issues/61)) ([a826eba](https://github.com/ZenRows/zenrows-go-sdk/commit/a826ebaa3edb7822f2431834cbdbb23d96975839))
+
 ## [1.5.0](https://github.com/ZenRows/zenrows-go-sdk/compare/service/api/v1.4.1...service/api/v1.5.0) (2026-12-16)
 
 
