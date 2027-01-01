@@ -224,6 +224,8 @@ params := &scraperapi.RequestParameters{Mode: scraperapi.ModeAuto}
 response, err := client.Get(context.Background(), "https://httpbin.io/anything", params)
 ```
 
+`ProxyCountry`, `JSInstructions` and `Screenshot` work with it too, without setting `UsePremiumProxies` or `JSRender`.
+
 ### Handling Responses
 
 The `Response` object provides several methods to access details about the HTTP response:

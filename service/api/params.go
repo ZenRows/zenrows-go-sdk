@@ -217,7 +217,7 @@ type RequestParameters struct {
 	JSRender bool `json:"js_render,omitempty" structs:"js_render,omitempty" schema:"js_render"`
 
 	// JSInstructions is a serialized JSON array of browser actions, such as clicks, form fills, scrolls and waits, that are run in the
-	// page before returning the response (only available when using JSRender).
+	// page before returning the response (only available when using JSRender or ModeAuto).
 	//
 	// See https://docs.zenrows.com/scraper-api/features/js-rendering#using-the-javascript-instructions for more information.
 	JSInstructions string `json:"js_instructions,omitempty" structs:"js_instructions,omitempty" schema:"js_instructions"`
@@ -235,7 +235,7 @@ type RequestParameters struct {
 	// fail by a timeout error after a few seconds.
 	WaitForSelector string `json:"wait_for,omitempty" structs:"wait_for,omitempty" schema:"wait_for"`
 
-	// Screenshot will return a screenshot of the page (only available when using JSRender)
+	// Screenshot will return a screenshot of the page (only available when using JSRender or ModeAuto)
 	Screenshot bool `json:"screenshot,omitempty" structs:"screenshot,omitempty" schema:"screenshot"`
 
 	// ScreenshotFullPage will take a screenshot of the full page (only available when using JSRender and Screenshot is set to true)
@@ -344,13 +344,16 @@ func (p *RequestParameters) Validate() error { //nolint:gocyclo
 		return err
 	}
 
-	if !p.JSRender {
+	if !p.JSRender && !p.usesAdaptiveStealth() {
 		if p.Screenshot {
-			return InvalidParameterError{Msg: "screenshot is only available when using javascript rendering"}
+			return InvalidParameterError{Msg: "screenshot is only available when using javascript rendering or mode=auto"}
 		}
 		if p.JSInstructions != "" {
-			return InvalidParameterError{Msg: "js_instructions is only available when using javascript rendering"}
+			return InvalidParameterError{Msg: "js_instructions is only available when using javascript rendering or mode=auto"}
 		}
+	}
+
+	if !p.JSRender {
 		if p.WaitMilliseconds > 0 {
 			return InvalidParameterError{Msg: "wait is only available when using javascript rendering"}
 		}
@@ -381,11 +384,20 @@ func (p *RequestParameters) Validate() error { //nolint:gocyclo
 		return InvalidParameterError{Msg: "screenshot_quality is only available when screenshot_format is set to jpeg"}
 	}
 
-	if p.ProxyCountry != "" && !p.UsePremiumProxies {
-		return InvalidParameterError{Msg: "proxy country is only available when using premium proxies"}
+	if p.ProxyCountry != "" && !p.UsePremiumProxies && !p.usesAdaptiveStealth() {
+		return InvalidParameterError{Msg: "proxy country is only available when using premium proxies or mode=auto"}
 	}
 
 	return nil
+}
+
+// usesAdaptiveStealth reports whether the request is sent with mode=auto, set with Mode or with a
+// "mode" custom param (as Client.Extract does), which replaces Mode in ToURLValues.
+func (p *RequestParameters) usesAdaptiveStealth() bool {
+	if mode, ok := p.CustomParams["mode"]; ok {
+		return strings.EqualFold(strings.TrimSpace(mode), string(ModeAuto))
+	}
+	return p.Mode == ModeAuto
 }
 
 // validateLists checks that every value of the list parameters is one the API knows.
