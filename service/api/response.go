@@ -15,8 +15,10 @@ import (
 
 // Response struct holds response values of executed requests.
 type Response struct {
-	// RawResponse is the original `*http.Response` object.
-	RawResponse *http.Response
+	// RawResponse is the original `*http.Response` object. Its Body has already been read and closed: use
+	// [Response.Body] to get the content. Its Request.URL carries the API key, so avoid logging it.
+	// It is left out of JSON, which cannot encode an `*http.Response`.
+	RawResponse *http.Response `json:"-"`
 
 	res *resty.Response
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -52,6 +53,28 @@ func TestResponseBasicAccessors(t *testing.T) {
 	}
 	if res.ReceivedAt().IsZero() {
 		t.Fatal("ReceivedAt: expected a non-zero timestamp")
+	}
+}
+
+func TestResponseExposesRawResponse(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusNotFound} {
+		res := doGet(t, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Custom", "hello")
+			w.WriteHeader(status)
+		})
+
+		if res.RawResponse == nil {
+			t.Fatalf("status %d: RawResponse is nil", status)
+		}
+		if res.RawResponse.StatusCode != status {
+			t.Errorf("status %d: RawResponse.StatusCode = %d", status, res.RawResponse.StatusCode)
+		}
+		if got := res.RawResponse.Header.Get("X-Custom"); got != "hello" {
+			t.Errorf("status %d: RawResponse.Header X-Custom = %q, want %q", status, got, "hello")
+		}
+		if _, err := json.Marshal(res); err != nil {
+			t.Errorf("status %d: json.Marshal(res): %v", status, err)
+		}
 	}
 }
 

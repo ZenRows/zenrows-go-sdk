@@ -110,7 +110,7 @@ func (c *Client) Scrape(ctx context.Context, method, targetURL string, params *R
 	if err != nil {
 		return nil, c.redactAPIKey(err)
 	}
-	return &Response{res: res}, nil
+	return &Response{RawResponse: res.RawResponse, res: res}, nil
 }
 
 // redactAPIKey hides the API key in the request URL that a transport error (a *url.Error) carries, so that logging
