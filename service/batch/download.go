@@ -101,10 +101,10 @@ func downloadExportToPath(ctx context.Context, export Export, targetPath string,
 		if msg == "" {
 			msg = "export not completed"
 		}
-		return "", newAPIError(0, []byte(msg))
+		return "", newExportError(msg)
 	}
 	if export.DownloadURL == "" {
-		return "", newAPIError(0, []byte("export completed but server returned no download_url"))
+		return "", newExportError("export completed but server returned no download_url")
 	}
 	if err := os.MkdirAll(filepath.Dir(targetPath), dirPerm); err != nil {
 		return "", err
