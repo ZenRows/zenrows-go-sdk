@@ -304,8 +304,8 @@ the `ZENROWS_API_KEY` environment variable.
 - `WithRetryWaitTime(retryWaitTime time.Duration)`: Sets the base of the backoff between retries; 0 means 250ms. _Default is 1 second._
 - `WithRetryMaxWaitTime(retryMaxWaitTime time.Duration)`: Sets the maximum backoff wait before a retry. _Default is 30 seconds._
 - `WithRetryBudget(retryBudget time.Duration)`: No retry starts after this time from the first attempt. _Default is 90 seconds._
-- `WithMaxConcurrentRequests(maxConcurrentRequests int)`: Limits the number of concurrent requests. _Default is 5._ 
-Make sure this value does not exceed your plan's concurrency limit, as it may result in _429 Too Many Requests_ errors.
+- `WithMaxConcurrentRequests(maxConcurrentRequests int)`: Limits the number of concurrent requests this client sends. _Default is 0 (no limit)._
+Make sure this value does not exceed your [plan's concurrency limit](https://docs.zenrows.com/first-steps/pricing?utm_source=github&utm_medium=readme&utm_campaign=zenrows-go-sdk#concurrency-support-and-rollover), as it may result in _429 Too Many Requests_ errors.
 
 ### Error Handling
 
@@ -324,10 +324,11 @@ The SDK provides custom error types for better error handling:
 
 Concurrency in web scraping is essential for efficient data extraction, especially when dealing with multiple URLs.
 Managing the number of concurrent requests helps prevent overwhelming the target server and ensures you stay within
-rate limits. Depending on your subscription plan, you can perform twenty or more concurrent requests.
+rate limits. How many concurrent requests the API accepts depends on [your plan](https://docs.zenrows.com/first-steps/pricing?utm_source=github&utm_medium=readme&utm_campaign=zenrows-go-sdk#concurrency-support-and-rollover).
 
-To limit the concurrency, the SDK uses a semaphore to control the number of concurrent requests that a single client
-can make. This value is set by the `WithMaxConcurrentRequests` option when initializing the client and defaults to 5.
+The SDK does not read your plan's limit, and by default it does not limit concurrency. To set a limit, use the
+`WithMaxConcurrentRequests` option when initializing the client: calls above it wait for a running one to finish. The
+limit applies to each client separately, so use a single client, or split your plan's limit between clients.
 
 See the [example](examples/concurrency/main.go) below for a demonstration of how to use the SDK with concurrency:
 
