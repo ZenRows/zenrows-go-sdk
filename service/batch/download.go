@@ -141,9 +141,11 @@ func downloadExportToPath(ctx context.Context, export Export, targetPath string,
 
 // nameAllocator hands out unique filenames against a running set — thread-safe, shared
 // across concurrent workers. Claim("order-1.html") returns "order-1.html" the first time and
-// "order-1_01.html", "order-1_02.html", ... on subsequent claims with the same input.
+// "order-1_01.html", "order-1_02.html", ... on subsequent claims with the same input. A
+// suffixed name that is already in use is skipped, so no name is ever handed out twice.
 type nameAllocator struct {
-	mu     sync.Mutex
+	mu sync.Mutex
+	// counts has a key for every name handed out; the value is the last suffix tried for it.
 	counts map[string]int
 }
 
@@ -151,15 +153,18 @@ func newNameAllocator() *nameAllocator { return &nameAllocator{counts: map[strin
 
 func (a *nameAllocator) claim(name string) string {
 	a.mu.Lock()
-	n := a.counts[name]
-	a.counts[name] = n + 1
-	a.mu.Unlock()
-	if n == 0 {
-		return name
-	}
+	defer a.mu.Unlock()
 	ext := filepath.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
-	return fmt.Sprintf("%s_%02d%s", stem, n, ext)
+	chosen := name
+	for {
+		if _, taken := a.counts[chosen]; !taken {
+			a.counts[chosen] = 0
+			return chosen
+		}
+		a.counts[name]++
+		chosen = fmt.Sprintf("%s_%02d%s", stem, a.counts[name], ext)
+	}
 }
 
 func extFor(row TaskResult) string {
